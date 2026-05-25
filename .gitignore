@@ -1,0 +1,46 @@
+# macOS
+.DS_Store
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Node / pnpm
+node_modules/
+**/node_modules/
+apps/server/dist/
+coverage/
+**/coverage/
+
+# Dart / Flutter
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+**/build/
+
+# Flutter macOS generated files
+apps/client/macos/Flutter/ephemeral/
+apps/client/macos/Pods/
+apps/client/macos/Runner.xcworkspace/xcuserdata/
+apps/client/macos/Runner.xcodeproj/xcuserdata/
+*.xcuserstate
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+

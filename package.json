@@ -1,0 +1,13 @@
+{
+  "name": "remote-control",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A WebRTC remote desktop control interview project.",
+  "scripts": {
+    "dev:server": "pnpm --filter @remote-control/server dev",
+    "build:server": "pnpm --filter @remote-control/server build",
+    "test:server": "pnpm --filter @remote-control/server test",
+    "lint:server": "pnpm --filter @remote-control/server lint"
+  },
+  "packageManager": "pnpm@10.24.0"
+}

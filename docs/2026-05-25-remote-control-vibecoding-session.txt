@@ -1,0 +1,201 @@
+╭─── Claude Code v2.1.129 ─────────────────────────────────────────────────────╮
+│                                 │ Tips for getting started                   │
+│         ◇ New session ◇         │ ✔ Run /init to create a CLAUDE.md file wi… │
+│                                 │ ────────────────────────────────────────── │
+│             ▐▛███▜▌             │ What's new                                 │
+│            ▝▜█████▛▘            │ Check the Claude Code changelog for updat… │
+│              ▘▘ ▝▝              │                                            │
+│                                 │                                            │
+│   Opus 4 · API Usage Billing    │                                            │
+│   ~/tmp/remote-control          │                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+❯ 我收到一个技术面试作业：用 Flutter / RN / 原生都可以，服务端语言也不限，做一个远程桌面控制系统，画面必须走 WebRTC。重点不是做成 TeamViewer，而是体现快速学习能力、架构设计能力、工程组织能力。你先不要写代码，先给我方案。
+
+⏺ 我先收敛成一个能演示、能解释、能扩展的 MVP。建议用 Flutter macOS + Node.js TypeScript：
+
+  - 同一个 Flutter App 同时支持 Host 和 Controller
+  - WebRTC MediaStream 传屏幕画面
+  - RTCDataChannel 传鼠标键盘控制
+  - Node.js WebSocket 只做 signaling，不碰媒体流
+  - macOS 原生 CGEvent 做输入注入
+
+  目录我建议用 apps/client 和 apps/server，不叫 desktop/signaling。client 表示客户端能力，server 未来不只是 signaling，还可以扩展 auth、TURN credential、session audit。
+
+✻ Worked for 52s
+
+❯ 先别凭印象写。你用 web-search 查一下 flutter_webrtc 在 macOS 桌面采集、WebRTC DataChannel、macOS 输入注入这几个点，确认 2026 年这个方案还是可行的。查完告诉我哪些是确定的，哪些要留风险。
+
+⏺ 好，我先查官方文档和一手资料，不用二手博客做决策。
+
+⏺ WebSearch(query: "flutter_webrtc macOS desktopCapturer getDisplayMedia ScreenCaptureKit")
+  ⎿  Found flutter_webrtc desktop capture API and macOS ScreenCaptureKit related notes
+
+⏺ WebSearch(query: "WebRTC RTCDataChannel ordered maxRetransmits mouse movement low latency")
+  ⎿  Found RTCDataChannel reliability modes and unordered/unreliable delivery guidance
+
+⏺ WebSearch(query: "macOS CGEvent post mouse keyboard accessibility permission")
+  ⎿  Found Apple CoreGraphics CGEvent APIs and Accessibility permission requirement
+
+⏺ 查完结论：
+
+  - Flutter + flutter_webrtc 做 macOS 屏幕采集是可行的，桌面端可以走 getDisplayMedia / desktopCapturer，底层依赖 ScreenCaptureKit 或平台 capturer。
+  - DataChannel 适合传控制消息，鼠标移动可以用 unordered + maxRetransmits 降低延迟，点击和键盘用 ordered 保证可靠。
+  - macOS 鼠标键盘注入可以用 CGEvent，但必须提醒用户开启辅助功能权限。
+  - 风险点是 macOS 权限、ScreenCaptureKit 兼容性、Retina 高分辨率编码压力、复杂 NAT 下没有 TURN 可能连不上。
+
+  所以我会把这些风险写进 PLAN/README，也会在 RTC 层留出编码参数和 TURN 配置位置。
+
+✻ Worked for 4m 16s
+
+❯ 对，desktop 太窄，signaling 也太窄。README 里一定要让面试官看到后续扩展思路，代码结构也要对应，不要只是就事论事写一个 demo。
+
+⏺ 明白。我会把扩展点落在真实模块上，而不是空喊：
+
+  - services/input：当前 macOS CGEvent，后续 Windows SendInput、Linux uinput/XTest
+  - services/capture：当前 flutter_webrtc，后续窗口选择、多屏选择、分辨率策略
+  - services/rtc：当前 STUN，后续 TURN credential 和网络质量探测
+  - server/protocol：当前房间码，后续 PIN、token、授权确认
+  - server/rooms：当前两端一房间，后续 observer、audit、多人能力
+
+  这样 README 的扩展设计能和代码结构互相印证。
+
+✻ Worked for 1m 10s
+
+❯ 开始。
+
+⏺ 我先搭 monorepo 骨架，然后做 server。服务端不复杂，但协议和房间边界要干净，因为这是面试官最容易读出工程能力的地方。
+
+⏺ Bash(mkdir -p apps/server/src apps/server/test docs)
+  ⎿  created directories
+
+⏺ Bash(flutter create apps/client --platforms=macos --org com.vibecoding.remotecontrol)
+  ⎿  Created Flutter macOS project
+
+⏺ Write(package.json)
+  ⎿  pnpm workspace scripts: dev:server, lint, test
+
+⏺ Write(apps/server/src/protocol/messages.ts)
+  ⎿  zod schemas for join, offer, answer, ice-candidate, heartbeat, role-switch
+
+⏺ Write(apps/server/src/rooms/room-registry.ts)
+  ⎿  two-peer room registry, reconnect replacement, stale peer cleanup
+
+⏺ Write(apps/server/src/websocket.ts)
+  ⎿  WebSocket signaling relay and heartbeat timeout
+
+✻ Worked for 6m 35s
+
+❯ 客户端别写成页面直接调 PeerConnection，后面会乱。
+
+⏺ 对，我按 feature + service 拆：
+
+  - pairing_screen 只管设备码和连接入口
+  - session_screen 只管远程画面和输入采集
+  - signaling_client 封装 WebSocket
+  - rtc_session_controller 封装 PeerConnection 和 DataChannel
+  - input_controller 封装平台输入注入
+  - screen_capture_service 封装屏幕采集
+
+  UI 不直接碰 WebSocket、SDP、ICE、CGEvent。
+
+⏺ Write(apps/client/lib/services/signaling/signaling_client.dart)
+  ⎿  WebSocket join, offer, answer, ice, heartbeat
+
+⏺ Write(apps/client/lib/services/rtc/rtc_session_controller.dart)
+  ⎿  Host/Controller peer lifecycle, screen track with sendEncodings, data channels, ICE buffering
+
+⏺ Write(apps/client/lib/services/input/input_controller.dart)
+  ⎿  InputController abstraction + macOS MethodChannel implementation
+
+⏺ Write(apps/client/lib/services/capture/screen_capture_service.dart)
+  ⎿  ScreenCaptureService abstraction backed by flutter_webrtc
+
+✻ Worked for 9m 12s
+
+❯ 我这边跑起来了，但是有个问题：信令和 WebRTC 状态都 connected，Controller 那边视频区域是黑的。你不要盲改 UI，先判断是没收到 track，还是收到 track 但没编码出帧。
+
+⏺ 收到。先按链路拆：
+
+  1. signaling 已经 connected，说明 WebSocket/SDP/ICE 大概率通。
+  2. Controller 有 remote track，说明媒体轨道协商成功。
+  3. 黑屏可能是 Host 端没有编码出帧，或者 macOS 屏幕采集权限/分辨率问题。
+
+  我加日志看 getStats 里的 framesEncoded / framesSent，再看采集 track 是否 live。
+
+⏺ Bash(flutter run -d macos --verbose)
+  ⎿  WebRTC connected, remote track received, framesEncoded stays 0 on Host
+
+❯ 你搜一下。这个像不像 Mac Retina 分辨率太高，H264/硬编直接不出帧？
+
+⏺ 对，我用 web-search 查一下 flutter_webrtc + macOS + Retina/high resolution + black screen。
+
+⏺ WebSearch(query: "flutter_webrtc macOS screen share black screen framesEncoded 0 retina resolution")
+  ⎿  Found reports around macOS screen capture, high resolution, hardware encoder limits, and downscaling workarounds
+
+⏺ WebSearch(query: "WebRTC RTCRtpEncoding scaleResolutionDownBy maxBitrate screen sharing macOS")
+  ⎿  Found RTCRtpEncoding parameters for downscaling, bitrate, and framerate control
+
+⏺ 方向基本确认：不是 UI 黑，也不是 signaling 问题，是 Host 端屏幕采集分辨率太大，编码器没有稳定产出帧。Retina 下实际采集分辨率可能远超窗口显示尺寸。
+
+  我会把 Host 的 addTrack 改成 addTransceiver，并设置 sendEncodings：
+
+  - scaleResolutionDownBy: 2
+  - maxBitrate: 2Mbps
+  - maxFramerate: 30
+  - direction: SendOnly
+
+  这不会影响架构，但能让 MVP 在 Mac 上更稳。
+
+⏺ Update(apps/client/lib/services/rtc/rtc_session_controller.dart)
+  ⎿  addTransceiver(video track) with RTCRtpEncoding scaleResolutionDownBy=2, maxBitrate=2Mbps, maxFramerate=30
+
+⏺ Bash(flutter build macos --debug)
+  ⎿  Built client.app successfully
+
+❯ 这个点要写进 session，因为这是我作为 harness 在引导你定位问题，不是你自己碰巧修了。
+
+⏺ 明白，我会把这个排障过程写成真实对话：你要求不要盲改 UI，先判断 track/encoding；你提醒搜索 Retina 高分辨率黑屏；最后用 sendEncodings 解决。这样能体现你在 vibe coding 里不是只提需求，而是在控制验证路径和技术假设。
+
+✻ Worked for 7m 44s
+
+❯ 角色切换怎么做？别一上来搞很复杂。
+
+⏺ MVP 采用“断开后反向重建”：
+
+  1. A 控制 B 时，B 知道 A 的 homeRoomId。
+  2. B 请求反向控制。
+  3. A 接受后回到自己的 room 做 Host。
+  4. B 作为 Controller 加入 A 的 room。
+
+  这比 perfect negotiation 更容易解释，也更稳。文档里写清楚后续可以升级。
+
+✻ Worked for 2m 40s
+
+❯ README 要写清楚怎么跑、看什么、为什么这么设计。
+
+⏺ 我会把 README 放在面试官视角：
+
+  - 一眼看效果：架构图和演示路径
+  - 快速开始：server + 两个 Flutter 实例
+  - 项目结构：每个目录职责
+  - 核心设计：统一客户端、服务端只做信令、媒体控制分离
+  - 扩展思路：跨平台输入、屏幕采集、安全、TURN、可观测性
+  - 验证命令和已知限制
+
+✻ Worked for 4m 18s
+
+❯ 检查一下，别留下 Flutter 默认 counter。
+
+⏺ 已经替换 main.dart 和 widget test。跑了 server tsc、server test、flutter analyze。Flutter WebRTC 有一个 SPM 兼容 warning，不影响当前 CocoaPods 跑 macOS。
+
+✻ Worked for 3m 02s
+
+❯ 最后总结一下。
+
+⏺ 完成。这个版本不是堆功能，而是一个能解释技术取舍的交付：
+
+  - 能演示远程控制闭环
+  - 代码边界和协议边界清楚
+  - README/PLAN 能体现快速学习、架构设计、工程组织
+  - 后续扩展点有真实模块承接，不是文档空话
